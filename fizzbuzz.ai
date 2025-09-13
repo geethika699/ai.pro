@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CodeBuddy - Learning Platform</title>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f0f4f8;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .container {
+    display: flex;
+    flex: 1;
+    min-height: 0; /* allow flex children to shrink */
+  }
+  .editor-section {
+    flex: 2;
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    min-width: 0;
+  }
+  .editor {
+    flex: 1;
+    margin-bottom: 10px;
+    font-family: monospace;
+    font-size: 14px;
+    padding: 10px;
+    border-radius: 5px;
+    border: 1px solid #ccc;
+    background: #fff;
+    resize: none;
+    width: 100%;
+    min-height: 200px;
+    overflow: auto;
+  }
+  .buttons-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  button {
+    padding: 10px;
+    border: none;
+    cursor: pointer;
+    border-radius: 5px;
+    font-weight: bold;
+  }
+  .run-btn {
+    background: #28a745;
+    color: #fff;
+    flex: 1;
+  }
+  .reset-btn {
+    background: #dc3545;
+    color: #fff;
+    flex: 1;
+  }
+  .output {
+    height: 120px;
+    padding: 10px;
+    border-radius: 5px;
+    border: 1px solid #ccc;
+    background: #e9ecef;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-family: monospace;
+  }
+  .exercise-section {
+    padding: 10px;
+    border-top: 1px solid #ddd;
+    background: #f8f9fa;
+  }
+  .exercise-section button {
+    margin-top: 8px;
+    background: #007bff;
+    color: white;
+    width: 100%;
+  }
+  .assistant-section {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-left: 2px solid #ddd;
+    background: #fff;
+    min-width: 250px;
+  }
+  .chat-box {
+    flex: 1;
+    padding: 10px;
+    overflow-y: auto;
+  }
+  .chat-box .message {
+    margin: 8px 0;
+    padding: 8px 12px;
+    border-radius: 12px;
+    max-width: 80%;
+    word-wrap: break-word;
+  }
+  .user {
+    background: #d1e7ff;
+    align-self: flex-end;
+  }
+  .bot {
+    background: #e4e4e4;
+    align-self: flex-start;
+  }
+  .input-container {
+    display: flex;
+    border-top: 1px solid #ddd;
+  }
+  .input-container input {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    outline: none;
+    font-size: 14px;
+  }
+  .input-container button {
+    padding: 0 20px;
+    border: none;
+    background: #007bff;
+    color: white;
+    cursor: pointer;
+    font-weight: bold;
+  }
+
+  /* Responsive */
+  @media (max-width: 800px) {
+    .container {
+      flex-direction: column;
+    }
+    .editor-section, .assistant-section {
+      flex: none;
+      min-width: 100%;
+      height: 50vh;
+      border-left: none !important;
+      border-top: 2px solid #ddd;
+    }
+    .assistant-section {
+      border-top: none;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- Editor Section -->
+  <div class="editor-section">
+    <textarea
+      id="code"
+      class="editor"
+      aria-label="JavaScript code editor"
+      placeholder="// Write your JavaScript code here"
+    ></textarea>
+    <div class="buttons-row">
+      <button class="run-btn" id="run-btn">Run Code</button>
+      <button class="reset-btn" id="reset-btn">Reset Code</button>
+    </div>
+    <div class="output" id="output" aria-live="polite" aria-label="Output area"></div>
+    <div class="exercise-section" aria-live="polite" aria-label="Exercise section">
+      <h4>Exercise Generator</h4>
+      <div id="exercise"></div>
+      <button id="generate-exercise-btn">Generate New Exercise</button>
+    </div>
+  </div>
+
+  <!-- Assistant Chat Section -->
+  <div class="assistant-section">
+    <div class="chat-box" id="chat-box" aria-label="Chat messages" role="log" aria-live="polite"></div>
+    <div class="input-container">
+      <input
+        type="text"
+        id="user-input"
+        placeholder="Ask CodeBuddy for help..."
+        aria-label="Chat input"
+      />
+      <button id="send-btn">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (() => {
+    const chatBox = document.getElementById("chat-box");
+    const userInput = document.getElementById("user-input");
+    const output = document.getElementById("output");
+    const exerciseDiv = document.getElementById("exercise");
+    const codeEditor = document.getElementById("code");
+    const runBtn = document.getElementById("run-btn");
+    const resetBtn = document.getElementById("reset-btn");
+    const generateExerciseBtn = document.getElementById("generate-exercise-btn");
+    const sendBtn = document.getElementById("send-btn");
+
+    const exercises = [
+      "Write a function that reverses a string.",
+      "Create a loop that prints numbers from 1 to 10.",
+      "Write a function that returns the factorial of a number.",
+      "Create an array and sum all elements.",
+      "Write a function that checks if a number is prime.",
+      "Create a function that capitalizes the first letter of each word in a sentence.",
+    ];
+
+    // LocalStorage keys
+    const STORAGE_KEYS = {
+      code: "codebuddy_code",
+      chat: "codebuddy_chat",
+      exercise: "codebuddy_exercise",
+    };
+
+    // Append message helper
+    function appendMessage(message, sender) {
+      const div = document.createElement("div");
+      div.className = `message ${sender}`;
+      div.textContent = message;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      saveChatHistory();
+    }
+
+    // Save chat history to localStorage
+    function saveChatHistory() {
+      const messages = [];
+      chatBox.querySelectorAll(".message").forEach((msg) => {
+        messages.push({
+          sender: msg.classList.contains("user") ? "user" : "bot",
+          text: msg.textContent,
+        });
+      });
+      localStorage.setItem(STORAGE_KEYS.chat, JSON.stringify(messages));
+    }
+
+    // Load chat history from localStorage
+    function loadChatHistory() {
+      const data = localStorage.getItem(STORAGE_KEYS.chat);
+      if (data) {
+        const messages = JSON.parse(data);
+        messages.forEach(({ sender, text }) => appendMessage(text, sender));
+      } else {
+        appendMessage(
+          "🤖 Hello! Ask me for coding help, debugging tips, or exercises.",
+          "bot"
+        );
+      }
+    }
+
+    // Save code editor content
+    function saveCode() {
+      localStorage.setItem(STORAGE_KEYS.code, codeEditor.value);
+    }
+
+    // Load code editor content
+    function loadCode() {
+      const savedCode = localStorage.getItem(STORAGE_KEYS.code);
+      if (savedCode) {
+        codeEditor.value = savedCode;
+      }
+    }
+
+    // Save exercise text
+    function saveExercise(text) {
+      localStorage.setItem(STORAGE_KEYS.exercise, text);
+    }
+
+    // Load exercise text
+    function loadExercise() {
+      const savedExercise = localStorage.getItem(STORAGE_KEYS.exercise);
+      if (savedExercise) {
+        exerciseDiv.textContent = savedExercise;
+      } else {
+        generateExercise();
+      }
+    }
+
+    // Exercise generator
+    function generateExercise() {
+      const ex = exercises[Math.floor(Math.random() * exercises.length)];
+      exerciseDiv.textContent = ex;
+      saveExercise(ex);
+    }
+
+    // Reset code editor
+    function resetCode() {
+      if (confirm("Are you sure you want to reset the code editor?")) {
+        codeEditor.value = "";
+        saveCode();
+        output.textContent = "";
+      }
+    }
+
+    // Run code inside sandboxed iframe to prevent security issues
+    function runCode() {
+      output.textContent = "";
+      // Create sandbox iframe dynamically
+      const iframe = document.createElement("iframe");
+      iframe.style.display = "none";
+      iframe.sandbox = "allow-scripts";
+
+      document.body.appendChild(iframe);
+
+      const iframeWindow = iframe.contentWindow;
+
+      // Catch errors and output results
+      iframeWindow.onerror = function (msg, url, lineNo, columnNo, error) {
+        output.textContent =
+          "❌ Error: " + msg + "\n💡 Hint: Check syntax and variable names.";
+        document.body.removeChild(iframe);
+        return true; // prevent default handling
+      };
+
+      // Capture console.log output
+      let consoleOutput = "";
+      iframeWindow.console.log = function (...args) {
+        consoleOutput += args.join(" ") + "\n";
+      };
+
+      // Run code in iframe context
+      try {
+        iframeWindow.eval(codeEditor.value);
+        output.textContent = consoleOutput
+          ? consoleOutput.trim()
+          : "Code executed successfully!";
+      } catch (e) {
+        output.textContent =
+          "❌ Error: " + e.message + "\n💡 Hint: Check syntax and variable names.";
+      } finally {
+        document.body.removeChild(iframe);
+      }
+    }
+
+    // Handle user chat input and bot response
+    function handleQuery(msg) {
+      const text = msg.toLowerCase();
+
+      if (text.includes("error") || text.includes("bug")) {
+        appendMessage(
+          "💡 Check for missing semicolons, typos, or incorrect variable names. Try running the code step by step.",
+          "bot"
+        );
+      } else if (text.includes("exercise") || text.includes("task")) {
+        generateExercise();
+        appendMessage(
+          "📝 Here's a coding exercise for you! Check the exercise section.",
+          "bot"
+        );
+      } else if (text.includes("help") || text.includes("how to")) {
+        appendMessage(
+          "🤖 I can help with debugging, code suggestions, and exercises. Ask me about a code problem or concept!",
+          "bot"
+        );
+      } else {
+        appendMessage(
+          "🤔 Sorry, I don't know that exactly. Try asking about debugging, exercises, or coding concepts.",
+          "bot"
+        );
+      }
+    }
+
+    // Send message from user input
+    function sendMessage() {
+      const msg = userInput.value.trim();
+      if (!msg) return;
+      appendMessage(msg, "user");
+      userInput.value = "";
+      setTimeout(() => {
+        handleQuery(msg);
+      }, 300);
+    }
+
+    // Event listeners
+    runBtn.addEventListener("click", () => {
+      runCode();
+      saveCode();
+    });
+
+    resetBtn.addEventListener("click", resetCode);
+
+    generateExerciseBtn.addEventListener("click", generateExercise);
+
+    sendBtn.addEventListener("click", sendMessage);
+
+    userInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") sendMessage();
+    });
+
+    codeEditor.addEventListener("input", saveCode);
+
+    // Initialize app by loading saved data
+    function initialize() {
+      loadCode();
+      loadChatHistory();
+      loadExercise();
+    }
+
+    initialize();
+  })();
+</script>
+</body>
+</html>
+
+
+ 
